@@ -409,16 +409,24 @@ uvmfree(pagetable_t pagetable, uint64 sz)
   freewalk(pagetable);
 }
 
-// 把父进程用户空间完整复制到子进程。
-// 当前阶段仍然真正复制物理页；阶段 6 会把这条路径改造成 COW 共享映射。
+// 把父进程用户空间复制到子进程。
+// 对普通 4KB 可写页，这里不再立刻复制物理页，而是改成：
+// 1. 父子共享同一个物理页；
+// 2. 双方都去掉写权限并打上 PTE_COW；
+// 3. 真正写入时再在 page fault 中分裂。
+//
+// 在当前主分支里，superpage 仍沿用“直接复制”的路径，避免把阶段 4 的
+// superpage 支持和阶段 6 的 COW 一次性耦合得过深。
 int
 uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
 {
   pte_t *pte;
   uint64 pa, i;
   uint flags;
-  char *mem;
   int szinc;
+#ifdef LAB_PGTBL
+  char *mem;
+#endif
 
   for(i = 0; i < sz; i += szinc){
 #ifdef LAB_PGTBL
@@ -432,10 +440,10 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
     if((*pte & PTE_V) == 0)
       panic("uvmcopy: page not present");
     pa = PTE2PA(*pte);
-    flags = PTE_FLAGS(*pte);
 #ifdef LAB_PGTBL
     szinc = pagesize_for_level(level);
     if(szinc == SUPERPGSIZE){
+      flags = PTE_FLAGS(*pte);
       if((mem = superalloc()) == 0)
         goto err;
       memmove(mem, (char*)pa, SUPERPGSIZE);
@@ -444,23 +452,21 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
         goto err;
       }
     } else {
-      if((mem = kalloc()) == 0)
+      if(*pte & PTE_W)
+        *pte = (*pte & ~PTE_W) | PTE_COW;
+      flags = PTE_FLAGS(*pte);
+      if(mappages(new, i, PGSIZE, pa, flags) != 0)
         goto err;
-      memmove(mem, (char*)pa, PGSIZE);
-      if(mappages(new, i, PGSIZE, (uint64)mem, flags) != 0){
-        kfree(mem);
-        goto err;
-      }
+      kaddref((void*)pa);
     }
 #else
     szinc = PGSIZE;
-    if((mem = kalloc()) == 0)
+    if(*pte & PTE_W)
+      *pte = (*pte & ~PTE_W) | PTE_COW;
+    flags = PTE_FLAGS(*pte);
+    if(mappages(new, i, PGSIZE, pa, flags) != 0)
       goto err;
-    memmove(mem, (char*)pa, PGSIZE);
-    if(mappages(new, i, PGSIZE, (uint64)mem, flags) != 0){
-      kfree(mem);
-      goto err;
-    }
+    kaddref((void*)pa);
 #endif
   }
   return 0;
@@ -483,6 +489,45 @@ uvmclear(pagetable_t pagetable, uint64 va)
   *pte &= ~PTE_U;
 }
 
+// 如果 va 指向 COW 页，则在这里完成“共享页 -> 私有可写页”的分裂。
+// 返回 0 表示成功，-1 表示不是合法 COW 页或内存不足。
+int
+cowalloc(pagetable_t pagetable, uint64 va)
+{
+  pte_t *pte;
+  uint64 pa;
+  uint flags;
+  char *mem;
+
+  va = PGROUNDDOWN(va);
+  if(va >= MAXVA)
+    return -1;
+  pte = walk(pagetable, va, 0);
+  if(pte == 0)
+    return -1;
+  if((*pte & (PTE_V | PTE_U | PTE_COW)) != (PTE_V | PTE_U | PTE_COW))
+    return -1;
+
+  pa = PTE2PA(*pte);
+  flags = (PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW;
+
+  // 只有当前进程还在引用时，无需复制，直接恢复可写权限即可。
+  if(kgetref((void*)pa) == 1){
+    *pte = PA2PTE(pa) | flags;
+    sfence_vma();
+    return 0;
+  }
+
+  mem = kalloc();
+  if(mem == 0)
+    return -1;
+  memmove(mem, (char*)pa, PGSIZE);
+  *pte = PA2PTE(mem) | flags;
+  sfence_vma();
+  kfree((void*)pa);
+  return 0;
+}
+
 // 从内核地址复制到用户地址。
 // copyout() 常用于 wait()/pipe()/文件系统系统调用把结果写回用户缓冲区。
 int
@@ -496,9 +541,13 @@ copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
     if(va0 >= MAXVA)
       return -1;
     pte = walk(pagetable, va0, 0);
-    if(pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0 ||
-       (*pte & PTE_W) == 0)
+    if(pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0)
       return -1;
+    if((*pte & PTE_W) == 0){
+      if((*pte & PTE_COW) == 0 || cowalloc(pagetable, va0) < 0)
+        return -1;
+      pte = walk(pagetable, va0, 0);
+    }
     pa0 = walkaddr(pagetable, dstva);
     n = PGSIZE - (dstva - va0);
     if(n > len)

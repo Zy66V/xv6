@@ -21,7 +21,14 @@ struct run {
 struct {
   struct spinlock lock;
   struct run *freelist;
+  int refcnt[(PHYSTOP - KERNBASE) / PGSIZE];
 } kmem;
+
+static int
+pa2idx(void *pa)
+{
+  return ((uint64)pa - KERNBASE) / PGSIZE;
+}
 
 void
 kinit()
@@ -35,8 +42,11 @@ freerange(void *pa_start, void *pa_end)
 {
   char *p;
   p = (char*)PGROUNDUP((uint64)pa_start);
-  for(; p + PGSIZE <= (char*)pa_end; p += PGSIZE)
+  for(; p + PGSIZE <= (char*)pa_end; p += PGSIZE){
+    // 初始化阶段把每页的引用计数先设为 1，再交给 kfree() 统一减到 0 并挂回空闲链表。
+    kmem.refcnt[pa2idx(p)] = 1;
     kfree(p);
+  }
 }
 
 // Free the page of physical memory pointed at by pa,
@@ -47,13 +57,25 @@ void
 kfree(void *pa)
 {
   struct run *r;
+  int idx;
 
   if(((uint64)pa % PGSIZE) != 0 || (char*)pa < end || (uint64)pa >= PHYSTOP)
     panic("kfree");
 
-  // Fill with junk to catch dangling refs.
-  memset(pa, 1, PGSIZE);
+  idx = pa2idx(pa);
 
+  acquire(&kmem.lock);
+  if(kmem.refcnt[idx] < 1)
+    panic("kfree ref");
+  kmem.refcnt[idx]--;
+  if(kmem.refcnt[idx] > 0){
+    release(&kmem.lock);
+    return;
+  }
+  release(&kmem.lock);
+
+  // 只有当引用计数减到 0 时，这个物理页才真正回到空闲链表。
+  memset(pa, 1, PGSIZE);
   r = (struct run*)pa;
 
   acquire(&kmem.lock);
@@ -72,13 +94,34 @@ kalloc(void)
 
   acquire(&kmem.lock);
   r = kmem.freelist;
-  if(r)
+  if(r){
     kmem.freelist = r->next;
+    kmem.refcnt[pa2idx(r)] = 1;
+  }
   release(&kmem.lock);
 
   if(r)
     memset((char*)r, 5, PGSIZE); // fill with junk
   return (void*)r;
+}
+
+void
+kaddref(void *pa)
+{
+  acquire(&kmem.lock);
+  kmem.refcnt[pa2idx(pa)]++;
+  release(&kmem.lock);
+}
+
+int
+kgetref(void *pa)
+{
+  int ref;
+
+  acquire(&kmem.lock);
+  ref = kmem.refcnt[pa2idx(pa)];
+  release(&kmem.lock);
+  return ref;
 }
 
 #ifdef LAB_PGTBL
@@ -93,6 +136,7 @@ superfree(void *pa)
   acquire(&kmem.lock);
   for(uint64 p = (uint64)pa; p < (uint64)pa + SUPERPGSIZE; p += PGSIZE){
     struct run *r = (struct run*)p;
+    kmem.refcnt[pa2idx((void*)p)] = 0;
     r->next = kmem.freelist;
     kmem.freelist = r;
   }
@@ -126,6 +170,8 @@ superalloc(void)
           prev->next = tail->next;
         else
           kmem.freelist = tail->next;
+        for(uint64 p = low; p < low + SUPERPGSIZE; p += PGSIZE)
+          kmem.refcnt[pa2idx((void*)p)] = 1;
         release(&kmem.lock);
         memset((void*)low, 5, SUPERPGSIZE);
         return (void*)low;

@@ -99,6 +99,17 @@ usertrap(void)
          p->pid, p->trapframe->epc - 4);
 
     syscall();
+  } else if(scause == 15){
+    // COW fork 下，用户写共享页会在这里触发 store page fault。
+    // 成功处理后直接继续返回用户态；失败则按非法访问杀死进程。
+    if(cowalloc(p->pagetable, stval) < 0){
+      KDBG(DBG_VM, "cow fault failed: pid=%d sepc=0x%lx stval=0x%lx\n",
+           p->pid, r_sepc(), stval);
+      setkilled(p);
+    } else {
+      KDBG(DBG_VM, "cow fault handled: pid=%d sepc=0x%lx stval=0x%lx\n",
+           p->pid, r_sepc(), stval);
+    }
   } else if((which_dev = devintr()) != 0){
     if(which_dev == 2 && p->alarm_interval > 0 && p->alarm_active == 0){
       p->alarm_ticks++;
