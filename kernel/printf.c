@@ -25,6 +25,23 @@ static struct {
 
 static char digits[] = "0123456789abcdef";
 
+void
+backtrace(void)
+{
+  uint64 fp;
+  uint64 stack_top;
+  uint64 stack_bottom;
+
+  printf("backtrace:\n");
+  fp = r_fp();
+  stack_top = PGROUNDUP(fp);
+  stack_bottom = stack_top - PGSIZE;
+  while(fp > stack_bottom && fp < stack_top){
+    printf("%p\n", (void *)*(uint64 *)(fp - 8));
+    fp = *(uint64 *)(fp - 16);
+  }
+}
+
 static void
 printint(long long xx, int base, int sign)
 {
@@ -165,6 +182,7 @@ panic(char *s)
   pr.locking = 0;
   printf("panic: ");
   printf("%s\n", s);
+  backtrace();
   panicked = 1; // freeze uart output from other CPUs
   for(;;)
     ;

@@ -1,0 +1,4 @@
+阶段 5 traps 实验记录：
+1. backtrace 使用内核栈帧指针链回溯。
+2. panic 自动打印回溯，便于定位异常路径。
+3. sigalarm/sigreturn 通过保存并恢复 trapframe 返回中断点。
