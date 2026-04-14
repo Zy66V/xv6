@@ -122,6 +122,12 @@ allocproc(void)
 found:
   p->pid = allocpid();
   p->state = USED;
+  p->tracemask = 0;
+  p->alarm_interval = 0;
+  p->alarm_ticks = 0;
+  p->alarm_active = 0;
+  p->alarm_handler = 0;
+  memset(&p->alarm_tf, 0, sizeof(p->alarm_tf));
   KDBG(DBG_PROC, "allocproc: pid=%d slot=%d allocated\n", p->pid, (int)(p - proc));
 
   // Allocate a trapframe page.
@@ -183,6 +189,11 @@ freeproc(struct proc *p)
   p->killed = 0;
   p->xstate = 0;
   p->tracemask = 0;
+  p->alarm_interval = 0;
+  p->alarm_ticks = 0;
+  p->alarm_active = 0;
+  p->alarm_handler = 0;
+  memset(&p->alarm_tf, 0, sizeof(p->alarm_tf));
   p->state = UNUSED;
 }
 
@@ -337,13 +348,18 @@ fork(void)
 
   // Cause fork to return 0 in the child.
   np->trapframe->a0 = 0;
+  np->tracemask = p->tracemask;
+  np->alarm_interval = p->alarm_interval;
+  np->alarm_ticks = 0;
+  np->alarm_active = 0;
+  np->alarm_handler = p->alarm_handler;
+  memset(&np->alarm_tf, 0, sizeof(np->alarm_tf));
 
   // increment reference counts on open file descriptors.
   for(i = 0; i < NOFILE; i++)
     if(p->ofile[i])
       np->ofile[i] = filedup(p->ofile[i]);
   np->cwd = idup(p->cwd);
-  np->tracemask = p->tracemask;
 
   safestrcpy(np->name, p->name, sizeof(p->name));
 

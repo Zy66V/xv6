@@ -1,5 +1,6 @@
 #include "types.h"
 #include "riscv.h"
+#include "debug.h"
 #include "defs.h"
 #include "param.h"
 #include "memlayout.h"
@@ -59,6 +60,9 @@ sys_sleep(void)
   int n;
   uint ticks0;
 
+#ifdef LAB_TRAPS
+  backtrace();
+#endif
   argint(0, &n);
   if(n < 0)
     n = 0;
@@ -95,6 +99,40 @@ sys_uptime(void)
   xticks = ticks;
   release(&tickslock);
   return xticks;
+}
+
+// 注册或关闭用户态周期 handler。
+// interval=0 表示关闭；关闭不会立刻清除 alarm_active，
+// 避免 handler 尚未 sigreturn() 前出现重入窗口。
+uint64
+sys_sigalarm(void)
+{
+  int interval;
+  uint64 handler;
+  struct proc *p = myproc();
+
+  argint(0, &interval);
+  argaddr(1, &handler);
+  p->alarm_interval = interval;
+  p->alarm_handler = interval > 0 ? handler : 0;
+  p->alarm_ticks = 0;
+  KDBG(DBG_TRAP, "sigalarm: pid=%d interval=%d handler=0x%lx\n",
+       p->pid, p->alarm_interval, p->alarm_handler);
+  return 0;
+}
+
+// 从用户 alarm handler 返回到被打断的位置。
+// 返回被打断上下文中的 a0，保证用户寄存器语义保持一致。
+uint64
+sys_sigreturn(void)
+{
+  struct proc *p = myproc();
+
+  memmove(p->trapframe, &p->alarm_tf, sizeof(p->alarm_tf));
+  p->alarm_active = 0;
+  KDBG(DBG_TRAP, "sigreturn: pid=%d resume_epc=0x%lx\n",
+       p->pid, p->trapframe->epc);
+  return p->trapframe->a0;
 }
 
 #ifdef LAB_PGTBL

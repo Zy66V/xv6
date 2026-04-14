@@ -27,6 +27,8 @@ static char *
 trap_scause_name(uint64 scause)
 {
   switch(scause){
+  case 2:
+    return "illegal instruction";
   case 8:
     return "ecall from U-mode";
   case 12:
@@ -98,7 +100,17 @@ usertrap(void)
 
     syscall();
   } else if((which_dev = devintr()) != 0){
-    // ok
+    if(which_dev == 2 && p->alarm_interval > 0 && p->alarm_active == 0){
+      p->alarm_ticks++;
+      if(p->alarm_ticks >= p->alarm_interval){
+        p->alarm_ticks = 0;
+        p->alarm_active = 1;
+        memmove(&p->alarm_tf, p->trapframe, sizeof(p->alarm_tf));
+        p->trapframe->epc = p->alarm_handler;
+        KDBG(DBG_TRAP, "sigalarm: pid=%d deliver handler=0x%lx interrupted_epc=0x%lx\n",
+             p->pid, p->alarm_handler, p->alarm_tf.epc);
+      }
+    }
   } else {
     if(trap_is_page_fault(scause)){
       KDBG(DBG_VM, "page fault: pid=%d scause=%s sepc=0x%lx stval=0x%lx\n",

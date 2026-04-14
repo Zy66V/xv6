@@ -36,6 +36,8 @@ entry("getpid");
 entry("sbrk");
 entry("sleep");
 entry("trace");
+entry("sigalarm");
+entry("sigreturn");
 entry("uptime");
 entry("pgpte");
 entry("kpgtbl");

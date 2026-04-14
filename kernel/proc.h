@@ -108,4 +108,9 @@ struct proc {
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
   int tracemask;               // 需要打印的 syscall 位图，供 trace 使用
+  int alarm_interval;          // 定时器周期，单位为 timer tick
+  int alarm_ticks;             // 自上次触发后累计的 tick 数
+  int alarm_active;            // 非零表示当前仍在用户 handler 内
+  uint64 alarm_handler;        // 用户态 handler 入口地址
+  struct trapframe alarm_tf;   // 进入 handler 前保存的用户寄存器现场
 };

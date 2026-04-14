@@ -22,6 +22,8 @@ int getpid(void);
 char* sbrk(int);
 int sleep(int);
 int trace(int);
+int sigalarm(int, void (*handler)());
+int sigreturn(void);
 int uptime(void);
 int ugetpid(void);
 uint64 pgpte(void*);

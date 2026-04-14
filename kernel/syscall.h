@@ -21,5 +21,7 @@
 #define SYS_mkdir  20
 #define SYS_close  21
 #define SYS_trace  22
+#define SYS_sigalarm 23
+#define SYS_sigreturn 24
 #define SYS_pgpte  33
 #define SYS_kpgtbl 34
