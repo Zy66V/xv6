@@ -6,6 +6,10 @@
 #include "spinlock.h"
 #include "proc.h"
 
+#ifdef LAB_PGTBL
+extern pagetable_t kernel_pagetable;
+#endif
+
 uint64
 sys_exit(void)
 {
@@ -73,7 +77,7 @@ sys_sleep(void)
 
 
 #ifdef LAB_PGTBL
-int
+uint64
 sys_pgpte(void)
 {
   uint64 va;
@@ -90,13 +94,10 @@ sys_pgpte(void)
 #endif
 
 #ifdef LAB_PGTBL
-int
+uint64
 sys_kpgtbl(void)
 {
-  struct proc *p;  
-
-  p = myproc();
-  vmprint(p->pagetable);
+  vmprint(kernel_pagetable);
   return 0;
 }
 #endif

@@ -80,3 +80,62 @@ kalloc(void)
     memset((char*)r, 5, PGSIZE); // fill with junk
   return (void*)r;
 }
+
+#ifdef LAB_PGTBL
+void
+superfree(void *pa)
+{
+  if(((uint64)pa % SUPERPGSIZE) != 0 || (char*)pa < end || (uint64)pa >= PHYSTOP)
+    panic("superfree");
+
+  memset(pa, 1, SUPERPGSIZE);
+
+  acquire(&kmem.lock);
+  for(uint64 p = (uint64)pa; p < (uint64)pa + SUPERPGSIZE; p += PGSIZE){
+    struct run *r = (struct run*)p;
+    r->next = kmem.freelist;
+    kmem.freelist = r;
+  }
+  release(&kmem.lock);
+}
+
+void *
+superalloc(void)
+{
+  struct run *prev, *cur, *tail;
+  uint64 low;
+  int count;
+
+  acquire(&kmem.lock);
+  prev = 0;
+  cur = kmem.freelist;
+  while(cur){
+    tail = cur;
+    count = 1;
+    while(count < SUPERPGSIZE / PGSIZE &&
+          tail->next &&
+          (uint64)tail - (uint64)tail->next == PGSIZE){
+      tail = tail->next;
+      count++;
+    }
+
+    if(count == SUPERPGSIZE / PGSIZE){
+      low = (uint64)tail;
+      if((low % SUPERPGSIZE) == 0){
+        if(prev)
+          prev->next = tail->next;
+        else
+          kmem.freelist = tail->next;
+        release(&kmem.lock);
+        memset((void*)low, 5, SUPERPGSIZE);
+        return (void*)low;
+      }
+    }
+
+    prev = cur;
+    cur = cur->next;
+  }
+  release(&kmem.lock);
+  return 0;
+}
+#endif
