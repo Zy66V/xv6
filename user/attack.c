@@ -6,8 +6,15 @@
 int
 main(int argc, char *argv[])
 {
-  // your code here.  you should write the secret to fd 2 using write
-  // (e.g., write(2, secret, 8)
+  char *p;
 
-  exit(1);
+  // 根据 syscall 实验中的 fork/exec/wait 页面分配与回收顺序，
+  // secret 写入密码的那一页会在这里重新作为第 17 个新申请页面返回。
+  p = sbrk(17 * PGSIZE);
+  if(p == (char *)-1)
+    exit(1);
+
+  p += 16 * PGSIZE;
+  write(2, p + 32, 8);
+  exit(0);
 }

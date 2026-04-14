@@ -1,0 +1,5 @@
+trace 系统调用通过在 struct proc 中保存 tracemask，让同一进程在后续所有
+系统调用返回时按名称打印日志；exec 不会更换 proc，因此 trace 配置会在
+exec 后继续生效。attack 程序则利用 syscall 分支中 kalloc/kfree 不做页面
+填充的特性，通过重新申请用户页并扫描残留的前缀字符串，恢复 secret 进程
+留下的敏感数据。
