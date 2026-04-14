@@ -37,3 +37,5 @@ entry("sbrk");
 entry("sleep");
 entry("trace");
 entry("uptime");
+entry("pgpte");
+entry("kpgtbl");

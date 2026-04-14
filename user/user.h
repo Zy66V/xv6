@@ -23,6 +23,9 @@ char* sbrk(int);
 int sleep(int);
 int trace(int);
 int uptime(void);
+int ugetpid(void);
+uint64 pgpte(void*);
+void kpgtbl(void);
 
 // ulib.c
 int stat(const char*, struct stat*);
