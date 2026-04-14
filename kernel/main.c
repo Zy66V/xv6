@@ -30,6 +30,10 @@ main()
     iinit();         // inode table
     fileinit();      // file table
     virtio_disk_init(); // emulated hard disk
+#ifdef LAB_NET
+    netinit();       // initialize software UDP port queues
+    pci_init();      // initialize the e1000 NIC used by the net lab
+#endif
     userinit();      // first user process
     KDBG(DBG_BOOT, "hart %d finished global init, entering scheduler\n", cpuid());
     __sync_synchronize();
