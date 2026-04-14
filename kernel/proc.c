@@ -2,6 +2,7 @@
 #include "param.h"
 #include "memlayout.h"
 #include "riscv.h"
+#include "debug.h"
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
@@ -26,9 +27,8 @@ extern char trampoline[]; // trampoline.S
 // must be acquired before any p->lock.
 struct spinlock wait_lock;
 
-// Allocate a page for each process's kernel stack.
-// Map it high in memory, followed by an invalid
-// guard page.
+// 为每个进程准备内核栈，并把它映射到高地址区域。
+// KSTACK 宏会在相邻栈之间留出一个未映射保护页，用来尽早暴露栈溢出。
 void
 proc_mapstacks(pagetable_t kpgtbl)
 {
@@ -43,7 +43,7 @@ proc_mapstacks(pagetable_t kpgtbl)
   }
 }
 
-// initialize the proc table.
+// 初始化进程表和每个 proc 槽位的自旋锁。
 void
 procinit(void)
 {
@@ -102,10 +102,8 @@ allocpid()
   return pid;
 }
 
-// Look in the process table for an UNUSED proc.
-// If found, initialize state required to run in the kernel,
-// and return with p->lock held.
-// If there are no free procs, or a memory allocation fails, return 0.
+// 在进程表中寻找 UNUSED 槽位，并初始化“能进入内核调度”的最小上下文。
+// 返回时保持 p->lock，便于调用者继续填充用户态地址空间和父子关系。
 static struct proc*
 allocproc(void)
 {
@@ -124,6 +122,7 @@ allocproc(void)
 found:
   p->pid = allocpid();
   p->state = USED;
+  KDBG(DBG_PROC, "allocproc: pid=%d slot=%d allocated\n", p->pid, (int)(p - proc));
 
   // Allocate a trapframe page.
   if((p->trapframe = (struct trapframe *)kalloc()) == 0){
@@ -171,8 +170,10 @@ freeproc(struct proc *p)
   p->state = UNUSED;
 }
 
-// Create a user page table for a given process, with no user memory,
-// but with trampoline and trapframe pages.
+// 为进程创建最小用户页表。
+// 此时还没有用户代码和数据页，只预先映射 trampoline 和 trapframe：
+// 1. trampoline 位于用户虚拟地址顶部，负责用户态/内核态切换。
+// 2. trapframe 位于 trampoline 下方一页，用来保存用户寄存器现场。
 pagetable_t
 proc_pagetable(struct proc *p)
 {
@@ -228,7 +229,8 @@ uchar initcode[] = {
   0x00, 0x00, 0x00, 0x00
 };
 
-// Set up first user process.
+// 构造第一个用户进程 initcode。
+// 这是“从上电到 shell”链路中第一个真正进入用户态的进程。
 void
 userinit(void)
 {
@@ -250,19 +252,22 @@ userinit(void)
   p->cwd = namei("/");
 
   p->state = RUNNABLE;
+  KDBG(DBG_PROC, "userinit: pid=%d name=%s ready at epc=0x%lx\n",
+       p->pid, p->name, p->trapframe->epc);
 
   release(&p->lock);
 }
 
-// Grow or shrink user memory by n bytes.
-// Return 0 on success, -1 on failure.
+// 调整当前进程的用户地址空间大小。
+// sys_sbrk() 会先记住旧的堆顶，再通过这里真正建立或拆除页映射。
 int
 growproc(int n)
 {
-  uint64 sz;
+  uint64 oldsz, sz;
   struct proc *p = myproc();
 
-  sz = p->sz;
+  oldsz = p->sz;
+  sz = oldsz;
   if(n > 0){
     if((sz = uvmalloc(p->pagetable, sz, sz + n, PTE_W)) == 0) {
       return -1;
@@ -271,11 +276,13 @@ growproc(int n)
     sz = uvmdealloc(p->pagetable, sz, sz + n);
   }
   p->sz = sz;
+  KDBG(DBG_VM, "growproc: pid=%d delta=%d oldsz=0x%lx newsz=0x%lx\n",
+       p->pid, n, oldsz, p->sz);
   return 0;
 }
 
-// Create a new process, copying the parent.
-// Sets up child kernel stack to return as if from fork() system call.
+// 为 fork() 创建子进程。
+// 当前阶段仍然是“完整复制地址空间”的传统 fork；后续 COW 阶段会重构这里。
 int
 fork(void)
 {
@@ -322,6 +329,9 @@ fork(void)
   np->state = RUNNABLE;
   release(&np->lock);
 
+  KDBG(DBG_PROC, "fork: parent=%d child=%d sz=0x%lx name=%s\n",
+       p->pid, pid, np->sz, np->name);
+
   return pid;
 }
 
@@ -340,9 +350,8 @@ reparent(struct proc *p)
   }
 }
 
-// Exit the current process.  Does not return.
-// An exited process remains in the zombie state
-// until its parent calls wait().
+// 当前进程退出时会关闭文件、释放 cwd，并把自己变成 ZOMBIE。
+// 真正回收 struct proc 和用户页表，要等父进程在 wait() 中完成。
 void
 exit(int status)
 {
@@ -377,6 +386,7 @@ exit(int status)
 
   p->xstate = status;
   p->state = ZOMBIE;
+  KDBG(DBG_PROC, "exit: pid=%d status=%d name=%s\n", p->pid, status, p->name);
 
   release(&wait_lock);
 
@@ -385,8 +395,8 @@ exit(int status)
   panic("zombie exit");
 }
 
-// Wait for a child process to exit and return its pid.
-// Return -1 if this process has no children.
+// 等待任意一个子进程退出。
+// wait() 通过 wait_lock + 子进程自己的 p->lock 组合，避免丢失退出事件。
 int
 wait(uint64 addr)
 {
@@ -407,13 +417,16 @@ wait(uint64 addr)
         havekids = 1;
         if(pp->state == ZOMBIE){
           // Found one.
+          int xstate = pp->xstate;
           pid = pp->pid;
-          if(addr != 0 && copyout(p->pagetable, addr, (char *)&pp->xstate,
-                                  sizeof(pp->xstate)) < 0) {
+          if(addr != 0 && copyout(p->pagetable, addr, (char *)&xstate,
+                                  sizeof(xstate)) < 0) {
             release(&pp->lock);
             release(&wait_lock);
             return -1;
           }
+          KDBG(DBG_PROC, "wait: parent=%d collected child=%d status=%d\n",
+               p->pid, pid, xstate);
           freeproc(pp);
           release(&pp->lock);
           release(&wait_lock);
@@ -434,13 +447,9 @@ wait(uint64 addr)
   }
 }
 
-// Per-CPU process scheduler.
-// Each CPU calls scheduler() after setting itself up.
-// Scheduler never returns.  It loops, doing:
-//  - choose a process to run.
-//  - swtch to start running that process.
-//  - eventually that process transfers control
-//    via swtch back to the scheduler.
+// 每个 hart 独立运行自己的 scheduler() 循环。
+// 这里不直接“做工作”，而是负责在 RUNNABLE 进程之间切换，
+// 并把控制权交给进程内核栈上的上下文。
 void
 scheduler(void)
 {

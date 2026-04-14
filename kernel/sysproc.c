@@ -42,6 +42,7 @@ sys_sbrk(void)
   int n;
 
   argint(0, &n);
+  // sbrk() 按 Unix 约定返回扩展前的旧堆顶地址。
   addr = myproc()->sz;
   if(growproc(n) < 0)
     return -1;

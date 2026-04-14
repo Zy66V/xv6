@@ -2,6 +2,7 @@
 #include "param.h"
 #include "memlayout.h"
 #include "riscv.h"
+#include "debug.h"
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
@@ -16,27 +17,55 @@ void kernelvec();
 
 extern int devintr();
 
+static int
+trap_is_page_fault(uint64 scause)
+{
+  return scause == 12 || scause == 13 || scause == 15;
+}
+
+static char *
+trap_scause_name(uint64 scause)
+{
+  switch(scause){
+  case 8:
+    return "ecall from U-mode";
+  case 12:
+    return "instruction page fault";
+  case 13:
+    return "load page fault";
+  case 15:
+    return "store/amo page fault";
+  case 0x8000000000000005L:
+    return "supervisor timer interrupt";
+  case 0x8000000000000009L:
+    return "supervisor external interrupt";
+  default:
+    return "unknown trap";
+  }
+}
+
 void
 trapinit(void)
 {
   initlock(&tickslock, "time");
 }
 
-// set up to take exceptions and traps while in the kernel.
+// 让当前 hart 在内核态发生 trap 时跳到 kernelvec。
+// 用户态 trap 的入口由 usertrapret() 动态切回 trampoline 中的 uservec。
 void
 trapinithart(void)
 {
   w_stvec((uint64)kernelvec);
 }
 
-//
-// handle an interrupt, exception, or system call from user space.
-// called from trampoline.S
-//
+// 处理来自用户态的系统调用、异常或中断。
+// 入口在 trampoline.S 的 uservec，那里先完成“保存用户寄存器 + 切到内核页表”。
 void
 usertrap(void)
 {
   int which_dev = 0;
+  uint64 scause = r_scause();
+  uint64 stval = r_stval();
 
   if((r_sstatus() & SSTATUS_SPP) != 0)
     panic("usertrap: not from user mode");
@@ -50,7 +79,7 @@ usertrap(void)
   // save user program counter.
   p->trapframe->epc = r_sepc();
   
-  if(r_scause() == 8){
+  if(scause == 8){
     // system call
 
     if(killed(p))
@@ -64,12 +93,22 @@ usertrap(void)
     // so enable only now that we're done with those registers.
     intr_on();
 
+    KDBG(DBG_TRAP, "usertrap: pid=%d syscall sepc=0x%lx\n",
+         p->pid, p->trapframe->epc - 4);
+
     syscall();
   } else if((which_dev = devintr()) != 0){
     // ok
   } else {
-    printf("usertrap(): unexpected scause 0x%lx pid=%d\n", r_scause(), p->pid);
-    printf("            sepc=0x%lx stval=0x%lx\n", r_sepc(), r_stval());
+    if(trap_is_page_fault(scause)){
+      KDBG(DBG_VM, "page fault: pid=%d scause=%s sepc=0x%lx stval=0x%lx\n",
+           p->pid, trap_scause_name(scause), r_sepc(), stval);
+    } else {
+      KDBG(DBG_TRAP, "usertrap: pid=%d scause=%s(0x%lx) sepc=0x%lx stval=0x%lx\n",
+           p->pid, trap_scause_name(scause), scause, r_sepc(), stval);
+    }
+    printf("usertrap(): unexpected scause 0x%lx pid=%d\n", scause, p->pid);
+    printf("            sepc=0x%lx stval=0x%lx\n", r_sepc(), stval);
     setkilled(p);
   }
 
@@ -83,9 +122,7 @@ usertrap(void)
   usertrapret();
 }
 
-//
-// return to user space
-//
+// 把 trap 目的地切回 trampoline 的 uservec，并准备好 sret 返回用户态所需的寄存器。
 void
 usertrapret(void)
 {
@@ -129,8 +166,8 @@ usertrapret(void)
   ((void (*)(uint64))trampoline_userret)(satp);
 }
 
-// interrupts and exceptions from kernel code go here via kernelvec,
-// on whatever the current kernel stack is.
+// 内核态发生中断或异常时走这里。
+// 和 usertrap() 不同，这里已经在内核页表和当前内核栈上，不需要 trampoline 切换。
 void 
 kerneltrap()
 {
@@ -146,6 +183,8 @@ kerneltrap()
 
   if((which_dev = devintr()) == 0){
     // interrupt or trap from an unknown source
+    KDBG(DBG_TRAP, "kerneltrap: scause=%s(0x%lx) sepc=0x%lx stval=0x%lx\n",
+         trap_scause_name(scause), scause, sepc, r_stval());
     printf("scause=0x%lx sepc=0x%lx stval=0x%lx\n", scause, r_sepc(), r_stval());
     panic("kerneltrap");
   }
@@ -176,11 +215,11 @@ clockintr()
   w_stimecmp(r_time() + 1000000);
 }
 
-// check if it's an external interrupt or software interrupt,
-// and handle it.
-// returns 2 if timer interrupt,
-// 1 if other device,
-// 0 if not recognized.
+// 识别并处理设备中断或时钟中断。
+// 返回值约定：
+//   2 -> timer interrupt
+//   1 -> 其他已识别设备中断
+//   0 -> 不是已知设备中断，交给上层当作异常处理
 int
 devintr()
 {
@@ -200,6 +239,8 @@ devintr()
       printf("unexpected interrupt irq=%d\n", irq);
     }
 
+    KDBG(DBG_TRAP, "devintr: external irq=%d\n", irq);
+
     // the PLIC allows each device to raise at most one
     // interrupt at a time; tell the PLIC the device is
     // now allowed to interrupt again.
@@ -209,10 +250,10 @@ devintr()
     return 1;
   } else if(scause == 0x8000000000000005L){
     // timer interrupt.
+    KDBG(DBG_TRAP, "devintr: timer interrupt on hart %d\n", cpuid());
     clockintr();
     return 2;
   } else {
     return 0;
   }
 }
-

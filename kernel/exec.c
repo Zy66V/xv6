@@ -2,6 +2,7 @@
 #include "param.h"
 #include "memlayout.h"
 #include "riscv.h"
+#include "debug.h"
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
@@ -33,6 +34,7 @@ exec(char *path, char **argv)
 
   begin_op();
 
+  // 先解析路径拿到 inode，再按 ELF program header 重建新的用户地址空间。
   if((ip = namei(path)) == 0){
     end_op();
     return -1;
@@ -120,12 +122,14 @@ exec(char *path, char **argv)
       last = s+1;
   safestrcpy(p->name, last, sizeof(p->name));
     
-  // Commit to the user image.
+  // 到这里新的用户镜像已经准备完成，下面原子地切换到新页表。
   oldpagetable = p->pagetable;
   p->pagetable = pagetable;
   p->sz = sz;
   p->trapframe->epc = elf.entry;  // initial program counter = main
   p->trapframe->sp = sp; // initial stack pointer
+  KDBG(DBG_PROC, "exec: pid=%d path=%s argc=%ld entry=0x%lx sp=0x%lx\n",
+       p->pid, path, argc, elf.entry, sp);
   proc_freepagetable(oldpagetable, oldsz);
 
   return argc; // this ends up in a0, the first argument to main(argc, argv)

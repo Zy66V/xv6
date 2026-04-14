@@ -21,19 +21,17 @@ trampoline:
 .globl uservec
 uservec:    
 	#
-        # trap.c sets stvec to point here, so
-        # traps from user space start here,
-        # in supervisor mode, but with a
-        # user page table.
+        # trap.c 会把 stvec 指到这里，因此用户态 trap 会先落到本页。
+        # 此时已经进入 S mode，但 satp 仍然是用户页表，所以这里必须先
+        # 把用户寄存器存入 TRAPFRAME，再切换到内核页表。
         #
 
         # save user a0 in sscratch so
         # a0 can be used to get at TRAPFRAME.
         csrw sscratch, a0
 
-        # each process has a separate p->trapframe memory area,
-        # but it's mapped to the same virtual address
-        # (TRAPFRAME) in every process's user page table.
+        # 每个进程都有自己的 trapframe 物理页，但它们都被映射到相同的
+        # 用户虚拟地址 TRAPFRAME，因此汇编代码不需要知道当前进程是谁。
         li a0, TRAPFRAME
         
         # save the user registers in TRAPFRAME
@@ -72,16 +70,16 @@ uservec:
         csrr t0, sscratch
         sd t0, 112(a0)
 
-        # initialize kernel stack pointer, from p->trapframe->kernel_sp
+        # 从 trapframe 中取出内核栈顶，后续 C 代码将在该栈上运行。
         ld sp, 8(a0)
 
         # make tp hold the current hartid, from p->trapframe->kernel_hartid
         ld tp, 32(a0)
 
-        # load the address of usertrap(), from p->trapframe->kernel_trap
+        # 取出真正的 C 入口 usertrap()。
         ld t0, 16(a0)
 
-        # fetch the kernel page table address, from p->trapframe->kernel_satp.
+        # 切换回内核页表后，后续地址解析才会回到内核视角。
         ld t1, 0(a0)
 
         # wait for any previous memory operations to complete, so that
@@ -94,7 +92,7 @@ uservec:
         # flush now-stale user entries from the TLB.
         sfence.vma zero, zero
 
-        # jump to usertrap(), which does not return
+        # 跳入 C 代码处理 syscall / interrupt / exception。
         jr t0
 
 .globl userret
@@ -104,14 +102,14 @@ userret:
         # switch from kernel to user.
         # a0: user page table, for satp.
 
-        # switch to the user page table.
+        # 重新安装用户页表，为 sret 返回用户态做准备。
         sfence.vma zero, zero
         csrw satp, a0
         sfence.vma zero, zero
 
         li a0, TRAPFRAME
 
-        # restore all but a0 from TRAPFRAME
+        # 恢复用户寄存器，a0 最后单独恢复，避免提前覆盖 TRAPFRAME 基址。
         ld ra, 40(a0)
         ld sp, 48(a0)
         ld gp, 56(a0)

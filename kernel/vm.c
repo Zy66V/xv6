@@ -3,6 +3,7 @@
 #include "memlayout.h"
 #include "elf.h"
 #include "riscv.h"
+#include "debug.h"
 #include "defs.h"
 #include "fs.h"
 
@@ -15,7 +16,9 @@ extern char etext[];  // kernel.ld sets this to end of kernel code.
 
 extern char trampoline[]; // trampoline.S
 
-// Make a direct-map page table for the kernel.
+// 构造内核页表。
+// xv6 采用直接映射思路：大部分内核虚拟地址与物理地址相同，
+// 再额外映射 trampoline 和每个进程的内核栈。
 pagetable_t
 kvmmake(void)
 {
@@ -70,18 +73,14 @@ kvminithart()
   sfence_vma();
 }
 
-// Return the address of the PTE in page table pagetable
-// that corresponds to virtual address va.  If alloc!=0,
-// create any required page-table pages.
+// 在三级 Sv39 页表中查找虚拟地址 va 对应的叶子 PTE。
+// 如果 alloc!=0，则沿途缺失的中间页表页会在 walk() 中被即时分配。
 //
-// The risc-v Sv39 scheme has three levels of page-table
-// pages. A page-table page contains 512 64-bit PTEs.
-// A 64-bit virtual address is split into five fields:
-//   39..63 -- must be zero.
-//   30..38 -- 9 bits of level-2 index.
-//   21..29 -- 9 bits of level-1 index.
-//   12..20 -- 9 bits of level-0 index.
-//    0..11 -- 12 bits of byte offset within the page.
+// Sv39 的三级索引划分如下：
+//   30..38 -> level-2
+//   21..29 -> level-1
+//   12..20 -> level-0
+//   0..11  -> 页内偏移
 pte_t *
 walk(pagetable_t pagetable, uint64 va, int alloc)
 {
@@ -102,9 +101,8 @@ walk(pagetable_t pagetable, uint64 va, int alloc)
   return &pagetable[PX(0, va)];
 }
 
-// Look up a virtual address, return the physical address,
-// or 0 if not mapped.
-// Can only be used to look up user pages.
+// 把用户虚拟地址翻译成物理地址。
+// 这里只接受用户可访问的叶子映射，因此 copyin/copyinstr 会依赖它做安全检查。
 uint64
 walkaddr(pagetable_t pagetable, uint64 va)
 {
@@ -211,9 +209,8 @@ uvmcreate()
   return pagetable;
 }
 
-// Load the user initcode into address 0 of pagetable,
-// for the very first process.
-// sz must be less than a page.
+// 把 initcode 装载到用户地址 0，供第一个进程直接运行。
+// 这是 xv6 创建初始用户态镜像的特例路径。
 void
 uvmfirst(pagetable_t pagetable, uchar *src, uint sz)
 {
@@ -227,8 +224,8 @@ uvmfirst(pagetable_t pagetable, uchar *src, uint sz)
   memmove(mem, src, sz);
 }
 
-// Allocate PTEs and physical memory to grow process from oldsz to
-// newsz, which need not be page aligned.  Returns new size or 0 on error.
+// 为用户地址空间增长建立页表项并分配物理页。
+// newsz 不要求页对齐，uvmalloc() 会自动向上按页补齐。
 uint64
 uvmalloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz, int xperm)
 {
@@ -303,12 +300,8 @@ uvmfree(pagetable_t pagetable, uint64 sz)
   freewalk(pagetable);
 }
 
-// Given a parent process's page table, copy
-// its memory into a child's page table.
-// Copies both the page table and the
-// physical memory.
-// returns 0 on success, -1 on failure.
-// frees any allocated pages on failure.
+// 把父进程用户空间完整复制到子进程。
+// 当前阶段仍然真正复制物理页；阶段 6 会把这条路径改造成 COW 共享映射。
 int
 uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
 {
@@ -352,9 +345,8 @@ uvmclear(pagetable_t pagetable, uint64 va)
   *pte &= ~PTE_U;
 }
 
-// Copy from kernel to user.
-// Copy len bytes from src to virtual address dstva in a given page table.
-// Return 0 on success, -1 on error.
+// 从内核地址复制到用户地址。
+// copyout() 常用于 wait()/pipe()/文件系统系统调用把结果写回用户缓冲区。
 int
 copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
 {
@@ -382,9 +374,8 @@ copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
   return 0;
 }
 
-// Copy from user to kernel.
-// Copy len bytes to dst from virtual address srcva in a given page table.
-// Return 0 on success, -1 on error.
+// 从用户地址复制到内核地址。
+// 这条路径和 copyinstr() 是系统调用获取用户参数的基础设施。
 int
 copyin(pagetable_t pagetable, char *dst, uint64 srcva, uint64 len)
 {
@@ -407,10 +398,8 @@ copyin(pagetable_t pagetable, char *dst, uint64 srcva, uint64 len)
   return 0;
 }
 
-// Copy a null-terminated string from user to kernel.
-// Copy bytes to dst from virtual address srcva in a given page table,
-// until a '\0', or max.
-// Return 0 on success, -1 on error.
+// 从用户地址复制一个以 '\0' 结尾的字符串到内核缓冲区。
+// exec/open 等系统调用都会先通过它把用户态路径名带入内核。
 int
 copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
 {

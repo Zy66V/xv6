@@ -10,7 +10,8 @@ void timerinit();
 // entry.S needs one stack per CPU.
 __attribute__ ((aligned (16))) char stack0[4096 * NCPU];
 
-// entry.S jumps here in machine mode on stack0.
+// entry.S 在 M mode 下跳转到这里。这里完成最早期的特权级、
+// 中断委托和定时器配置，然后通过 mret 进入 S mode 的 main()。
 void
 start()
 {
@@ -48,7 +49,8 @@ start()
   asm volatile("mret");
 }
 
-// ask each hart to generate timer interrupts.
+// 让每个 hart 都通过 stimecmp 产生定时器中断。
+// xv6 后续的时钟节拍、sleep/wakeup 和时间片调度都依赖这里的初始设置。
 void
 timerinit()
 {
