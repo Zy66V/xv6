@@ -4,8 +4,12 @@ struct file;
 struct inode;
 struct ext2_super_block;
 struct ext2_group_desc;
-struct ext2_inode;
+struct ext2_dinode;
+struct ext2_fs;
+struct ext2_inode_ref;
 struct ext2_dirent_info;
+struct ext2stat;
+struct ext2dirent;
 struct pipe;
 struct proc;
 struct spinlock;
@@ -37,12 +41,23 @@ void            consputc(int);
 int             exec(char*, char**);
 
 // ext2.c
-int             ext2_read_super(uint, struct ext2_super_block*);
-int             ext2_read_group_desc(uint, uint, struct ext2_group_desc*);
-int             ext2_iget(uint, uint, struct ext2_inode*);
-uint            ext2_bmap_readonly(uint, struct ext2_inode*, uint);
-int             ext2_dir_next(uint, struct ext2_inode*, uint*, struct ext2_dirent_info*);
-int             ext2_lookup(uint, struct ext2_inode*, const char*, struct ext2_inode*, uint*);
+void            ext2init(void);
+int             ext2_open_image(char*, struct ext2_fs*);
+void            ext2_close_image(struct ext2_fs*);
+int             ext2_read_super(struct ext2_fs*, struct ext2_super_block*);
+int             ext2_read_group_desc(struct ext2_fs*, uint, struct ext2_group_desc*);
+struct ext2_inode_ref* ext2_iget(struct ext2_fs*, uint);
+int             ext2_ilock(struct ext2_inode_ref*);
+void            ext2_iunlock(struct ext2_inode_ref*);
+void            ext2_iput(struct ext2_inode_ref*);
+uint            ext2_bmap_readonly(struct ext2_inode_ref*, uint);
+int             ext2_dir_next(struct ext2_inode_ref*, uint*, struct ext2_dirent_info*);
+struct ext2_inode_ref* ext2_dir_lookup(struct ext2_inode_ref*, char*, uint*);
+struct ext2_inode_ref* ext2_namei(struct ext2_fs*, char*);
+struct ext2_inode_ref* ext2_nameiparent(struct ext2_fs*, char*, char*);
+int             ext2_readi(struct ext2_inode_ref*, int, uint64, uint, uint);
+void            ext2_stati(struct ext2_inode_ref*, struct ext2stat*);
+int             ext2_readdir(struct ext2_inode_ref*, struct ext2dirent*, int);
 
 // file.c
 struct file*    filealloc(void);

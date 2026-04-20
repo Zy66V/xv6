@@ -108,6 +108,9 @@ extern uint64 sys_bind(void);
 extern uint64 sys_unbind(void);
 extern uint64 sys_send(void);
 extern uint64 sys_recv(void);
+extern uint64 sys_ext2stat(void);
+extern uint64 sys_ext2readdir(void);
+extern uint64 sys_ext2read(void);
 #ifdef LAB_PGTBL
 extern uint64 sys_pgpte(void);
 extern uint64 sys_kpgtbl(void);
@@ -140,6 +143,9 @@ static uint64 (*syscalls[])(void) = {
 [SYS_trace]   sys_trace,
 [SYS_sigalarm] sys_sigalarm,
 [SYS_sigreturn] sys_sigreturn,
+[SYS_ext2stat] sys_ext2stat,
+[SYS_ext2readdir] sys_ext2readdir,
+[SYS_ext2read] sys_ext2read,
 #ifdef LAB_NET
 [SYS_bind]    sys_bind,
 [SYS_unbind]  sys_unbind,
@@ -178,6 +184,9 @@ static char *syscallnames[] = {
 [SYS_trace]   "trace",
 [SYS_sigalarm] "sigalarm",
 [SYS_sigreturn] "sigreturn",
+[SYS_ext2stat] "ext2stat",
+[SYS_ext2readdir] "ext2readdir",
+[SYS_ext2read] "ext2read",
 [SYS_bind]    "bind",
 [SYS_unbind]  "unbind",
 [SYS_send]    "send",

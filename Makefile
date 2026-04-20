@@ -20,6 +20,7 @@ OBJS = \
   $K/trap.o \
   $K/syscall.o \
   $K/sysproc.o \
+  $K/sysext2.o \
   $K/bio.o \
   $K/ext2.o \
   $K/fs.o \
@@ -181,6 +182,7 @@ mkfs/mkfs: mkfs/mkfs.c $K/fs.h $K/param.h
 UPROGS=\
 	$U/_cat\
 	$U/_echo\
+	$U/_cat_ext2\
 	$U/_find\
 	$U/_forktest\
 	$U/_grep\
@@ -188,6 +190,7 @@ UPROGS=\
 	$U/_kill\
 	$U/_ln\
 	$U/_ls\
+	$U/_ls_ext2\
 	$U/_mkdir\
 	$U/_pingpong\
 	$U/_primes\
@@ -276,9 +279,13 @@ UPROGS += \
 endif
 
 UEXTRA=
+UEXTRA += ext2.img
 ifeq ($(LAB),util)
 	UEXTRA += user/xargstest.sh
 endif
+
+ext2.img: scripts/mkext2_sample.sh tests/ext2/payload/hello.txt tests/ext2/payload/demo/note.txt
+	./scripts/mkext2_sample.sh $@
 
 
 fs.img: mkfs/mkfs README $(UEXTRA) $(UPROGS)
@@ -291,7 +298,7 @@ clean:
 	*/*.o */*.d */*.asm */*.sym \
 	$U/initcode $U/initcode.out $U/usys.S $U/_* \
 	$K/kernel \
-	mkfs/mkfs fs.img .gdbinit __pycache__ xv6.out* \
+	mkfs/mkfs fs.img ext2.img .gdbinit __pycache__ xv6.out* \
 	ph barrier
 
 # try to generate a unique GDB port

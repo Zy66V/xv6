@@ -1,5 +1,5 @@
-// ext2 readonly prototype for xv6 graduation-project stages.
-// 本阶段只实现并行存在的只读解析能力，不替换 xv6 原生文件系统。
+// ext2 readonly path for the graduation-project stages.
+// 本阶段使用“xv6 文件里的 ext2 镜像文件”作为后端，避免改动现有根文件系统启动链路。
 
 #ifndef XV6_KERNEL_EXT2_H
 #define XV6_KERNEL_EXT2_H
@@ -8,7 +8,6 @@
 
 #define EXT2_SUPER_MAGIC           0xEF53
 #define EXT2_SUPERBLOCK_OFFSET     1024
-#define EXT2_SUPERBLOCK_BLOCKNO    (EXT2_SUPERBLOCK_OFFSET / 1024)
 #define EXT2_ROOT_INO              2
 
 #define EXT2_NDIR_BLOCKS           12
@@ -16,6 +15,7 @@
 #define EXT2_DIND_BLOCK            (EXT2_IND_BLOCK + 1)
 #define EXT2_TIND_BLOCK            (EXT2_DIND_BLOCK + 1)
 #define EXT2_N_BLOCKS              (EXT2_TIND_BLOCK + 1)
+
 #define EXT2_NAME_LEN              255
 
 #define EXT2_S_IFMT                0xF000
@@ -78,7 +78,7 @@ struct ext2_group_desc {
   uint   bg_reserved[3];
 } __attribute__((packed));
 
-struct ext2_inode {
+struct ext2_dinode {
   ushort i_mode;
   ushort i_uid;
   uint   i_size;
@@ -113,6 +113,26 @@ struct ext2_dirent_info {
   uchar  name_len;
   uchar  file_type;
   char   name[EXT2_NAME_LEN + 1];
+};
+
+struct ext2_fs {
+  struct inode *image;
+  uint image_ino;
+  uint block_size;
+  uint inode_size;
+  uint group_desc_start;
+  uint groups_count;
+  struct ext2_super_block sb;
+};
+
+struct ext2_inode_ref {
+  uint inum;
+  uint image_ino;
+  int ref;
+  int valid;
+  struct sleeplock lock;
+  struct ext2_fs *fs;
+  struct ext2_dinode din;
 };
 
 #endif

@@ -29,3 +29,6 @@
 #define SYS_recv   32
 #define SYS_pgpte  33
 #define SYS_kpgtbl 34
+#define SYS_ext2stat 35
+#define SYS_ext2readdir 36
+#define SYS_ext2read 37

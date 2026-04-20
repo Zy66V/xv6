@@ -23,8 +23,8 @@ if [[ ! -f "$PAYLOAD_DIR/hello.txt" || ! -f "$PAYLOAD_DIR/demo/note.txt" ]]; the
 fi
 
 rm -f "$IMAGE_PATH"
-dd if=/dev/zero of="$IMAGE_PATH" bs=1M count=8 status=none
-mke2fs -q -F -t ext2 -b 1024 -I 128 -N 128 "$IMAGE_PATH"
+dd if=/dev/zero of="$IMAGE_PATH" bs=1K count=256 status=none
+mke2fs -q -F -t ext2 -b 1024 -I 128 -N 32 "$IMAGE_PATH"
 
 debugfs -w -R "write $PAYLOAD_DIR/hello.txt /hello.txt" "$IMAGE_PATH" >/dev/null 2>&1
 debugfs -w -R "mkdir /demo" "$IMAGE_PATH" >/dev/null 2>&1

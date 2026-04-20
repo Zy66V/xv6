@@ -25,6 +25,9 @@ int trace(int);
 int sigalarm(int, void (*handler)());
 int sigreturn(void);
 int uptime(void);
+int ext2stat(const char*, const char*, void*);
+int ext2readdir(const char*, const char*, void*, int);
+int ext2read(const char*, const char*, void*, int, int);
 #ifdef LAB_NET
 int bind(uint16);
 int unbind(uint16);

@@ -30,6 +30,7 @@ main()
     plicinit();      // set up interrupt controller
     plicinithart();  // ask PLIC for device interrupts
     binit();         // buffer cache
+    ext2init();      // readonly ext2 inode cache for graduation-project stages
     iinit();         // inode table
     fileinit();      // file table
     virtio_disk_init(); // emulated hard disk
