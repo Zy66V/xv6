@@ -18,6 +18,9 @@ main(void)
 
   if(open("console", O_RDWR) < 0){
     mknod("console", CONSOLE, 0);
+#ifdef LAB_LOCK
+    mknod("statistics", STATS, 0);
+#endif
     open("console", O_RDWR);
   }
   dup(0);  // stdout

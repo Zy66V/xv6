@@ -38,3 +38,6 @@ struct devsw {
 extern struct devsw devsw[];
 
 #define CONSOLE 1
+#ifdef LAB_LOCK
+#define STATS   2
+#endif

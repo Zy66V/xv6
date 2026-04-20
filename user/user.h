@@ -31,6 +31,9 @@ int unbind(uint16);
 int send(uint16, uint32, uint16, char *, uint32);
 int recv(uint16, uint32*, uint16*, char *, uint32);
 #endif
+#ifdef LAB_LOCK
+int statistics(void*, int);
+#endif
 int ugetpid(void);
 uint64 pgpte(void*);
 void kpgtbl(void);

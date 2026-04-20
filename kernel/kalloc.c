@@ -20,9 +20,18 @@ struct run {
 
 struct {
   struct spinlock lock;
+#ifndef LAB_LOCK
   struct run *freelist;
+#endif
   int refcnt[(PHYSTOP - KERNBASE) / PGSIZE];
 } kmem;
+
+#ifdef LAB_LOCK
+struct {
+  struct spinlock lock;
+  struct run *freelist;
+} kmem_cpu[NCPU];
+#endif
 
 static int
 pa2idx(void *pa)
@@ -30,10 +39,43 @@ pa2idx(void *pa)
   return ((uint64)pa - KERNBASE) / PGSIZE;
 }
 
+#ifdef LAB_LOCK
+static int
+kcpu(void)
+{
+  int id;
+
+  push_off();
+  id = cpuid();
+  pop_off();
+  return id;
+}
+
+static void
+kfree_to_cpu(void *pa, int cpu)
+{
+  struct run *r = (struct run*)pa;
+
+  acquire(&kmem_cpu[cpu].lock);
+  r->next = kmem_cpu[cpu].freelist;
+  kmem_cpu[cpu].freelist = r;
+  release(&kmem_cpu[cpu].lock);
+}
+#endif
+
 void
 kinit()
 {
+#ifdef LAB_LOCK
+  initlock(&kmem.lock, "pageref");
+  for(int i = 0; i < NCPU; i++){
+    initlock(&kmem_cpu[i].lock, "kmem");
+    kmem_cpu[i].freelist = 0;
+  }
+#else
   initlock(&kmem.lock, "kmem");
+  kmem.freelist = 0;
+#endif
   freerange(end, (void*)PHYSTOP);
 }
 
@@ -41,11 +83,23 @@ void
 freerange(void *pa_start, void *pa_end)
 {
   char *p;
+#ifdef LAB_LOCK
+  int cpu = 0;
+#endif
+
   p = (char*)PGROUNDUP((uint64)pa_start);
   for(; p + PGSIZE <= (char*)pa_end; p += PGSIZE){
-    // 初始化阶段把每页的引用计数先设为 1，再交给 kfree() 统一减到 0 并挂回空闲链表。
+#ifdef LAB_LOCK
+    // lock lab 采用按 CPU 均匀铺开空闲页，减少启动后所有 hart 争抢同一条 freelist。
+    kmem.refcnt[pa2idx(p)] = 0;
+    memset(p, 1, PGSIZE);
+    kfree_to_cpu(p, cpu);
+    cpu = (cpu + 1) % NCPU;
+#else
+    // 其他阶段保持原有引用计数语义：初始化时先标成 1，再统一走 kfree()。
     kmem.refcnt[pa2idx(p)] = 1;
     kfree(p);
+#endif
   }
 }
 
@@ -74,14 +128,17 @@ kfree(void *pa)
   }
   release(&kmem.lock);
 
-  // 只有当引用计数减到 0 时，这个物理页才真正回到空闲链表。
   memset(pa, 1, PGSIZE);
   r = (struct run*)pa;
 
+#ifdef LAB_LOCK
+  kfree_to_cpu(r, kcpu());
+#else
   acquire(&kmem.lock);
   r->next = kmem.freelist;
   kmem.freelist = r;
   release(&kmem.lock);
+#endif
 }
 
 // Allocate one 4096-byte page of physical memory.
@@ -90,8 +147,44 @@ kfree(void *pa)
 void *
 kalloc(void)
 {
-  struct run *r;
+  struct run *r = 0;
 
+#ifdef LAB_LOCK
+  int id = kcpu();
+
+  acquire(&kmem_cpu[id].lock);
+  r = kmem_cpu[id].freelist;
+  if(r)
+    kmem_cpu[id].freelist = r->next;
+  release(&kmem_cpu[id].lock);
+
+  if(r == 0){
+    for(int i = 1; i < NCPU; i++){
+      int other = (id + i) % NCPU;
+      struct run *stolen = 0;
+
+      acquire(&kmem_cpu[other].lock);
+      stolen = kmem_cpu[other].freelist;
+      kmem_cpu[other].freelist = 0;
+      release(&kmem_cpu[other].lock);
+
+      if(stolen){
+        acquire(&kmem_cpu[id].lock);
+        kmem_cpu[id].freelist = stolen;
+        r = kmem_cpu[id].freelist;
+        kmem_cpu[id].freelist = r->next;
+        release(&kmem_cpu[id].lock);
+        break;
+      }
+    }
+  }
+
+  if(r){
+    acquire(&kmem.lock);
+    kmem.refcnt[pa2idx(r)] = 1;
+    release(&kmem.lock);
+  }
+#else
   acquire(&kmem.lock);
   r = kmem.freelist;
   if(r){
@@ -99,9 +192,10 @@ kalloc(void)
     kmem.refcnt[pa2idx(r)] = 1;
   }
   release(&kmem.lock);
+#endif
 
   if(r)
-    memset((char*)r, 5, PGSIZE); // fill with junk
+    memset((char*)r, 5, PGSIZE);
   return (void*)r;
 }
 

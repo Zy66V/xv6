@@ -12,10 +12,17 @@ struct superblock;
 // bio.c
 void            binit(void);
 struct buf*     bread(uint, uint);
+struct buf*     bread_ext(uint, uint);
 void            brelse(struct buf*);
 void            bwrite(struct buf*);
+void            bwrite_ext(struct buf*);
 void            bpin(struct buf*);
 void            bunpin(struct buf*);
+uint            bcache_hit_count(void);
+uint            bcache_miss_count(void);
+uint            bcache_recycle_count(void);
+uint            bcache_prefetch_hook_count(void);
+uint            bcache_delayed_write_hook_count(void);
 
 // console.c
 void            consoleinit(void);
@@ -124,6 +131,10 @@ void            initlock(struct spinlock*, char*);
 void            release(struct spinlock*);
 void            push_off(void);
 void            pop_off(void);
+int             atomic_read4(int *addr);
+#ifdef LAB_LOCK
+void            freelock(struct spinlock*);
+#endif
 
 // sleeplock.c
 void            acquiresleep(struct sleeplock*);
@@ -197,6 +208,14 @@ void            plic_complete(int);
 void            virtio_disk_init(void);
 void            virtio_disk_rw(struct buf *, int);
 void            virtio_disk_intr(void);
+
+#ifdef LAB_LOCK
+// stats.c
+void            statsinit(void);
+
+// sprintf.c
+int             snprintf(char*, unsigned long, const char*, ...);
+#endif
 
 #ifdef LAB_NET
 // pci.c
