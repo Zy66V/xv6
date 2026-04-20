@@ -1,0 +1,118 @@
+// ext2 readonly prototype for xv6 graduation-project stages.
+// 本阶段只实现并行存在的只读解析能力，不替换 xv6 原生文件系统。
+
+#ifndef XV6_KERNEL_EXT2_H
+#define XV6_KERNEL_EXT2_H
+
+#include "types.h"
+
+#define EXT2_SUPER_MAGIC           0xEF53
+#define EXT2_SUPERBLOCK_OFFSET     1024
+#define EXT2_SUPERBLOCK_BLOCKNO    (EXT2_SUPERBLOCK_OFFSET / 1024)
+#define EXT2_ROOT_INO              2
+
+#define EXT2_NDIR_BLOCKS           12
+#define EXT2_IND_BLOCK             EXT2_NDIR_BLOCKS
+#define EXT2_DIND_BLOCK            (EXT2_IND_BLOCK + 1)
+#define EXT2_TIND_BLOCK            (EXT2_DIND_BLOCK + 1)
+#define EXT2_N_BLOCKS              (EXT2_TIND_BLOCK + 1)
+#define EXT2_NAME_LEN              255
+
+#define EXT2_S_IFMT                0xF000
+#define EXT2_S_IFREG               0x8000
+#define EXT2_S_IFDIR               0x4000
+
+#define EXT2_FT_UNKNOWN            0
+#define EXT2_FT_REG_FILE           1
+#define EXT2_FT_DIR                2
+
+#define EXT2_S_ISDIR(mode)         (((mode) & EXT2_S_IFMT) == EXT2_S_IFDIR)
+#define EXT2_S_ISREG(mode)         (((mode) & EXT2_S_IFMT) == EXT2_S_IFREG)
+
+struct ext2_super_block {
+  uint   s_inodes_count;
+  uint   s_blocks_count;
+  uint   s_r_blocks_count;
+  uint   s_free_blocks_count;
+  uint   s_free_inodes_count;
+  uint   s_first_data_block;
+  uint   s_log_block_size;
+  int    s_log_frag_size;
+  uint   s_blocks_per_group;
+  uint   s_frags_per_group;
+  uint   s_inodes_per_group;
+  uint   s_mtime;
+  uint   s_wtime;
+  ushort s_mnt_count;
+  short  s_max_mnt_count;
+  ushort s_magic;
+  ushort s_state;
+  ushort s_errors;
+  ushort s_minor_rev_level;
+  uint   s_lastcheck;
+  uint   s_checkinterval;
+  uint   s_creator_os;
+  uint   s_rev_level;
+  ushort s_def_resuid;
+  ushort s_def_resgid;
+  uint   s_first_ino;
+  ushort s_inode_size;
+  ushort s_block_group_nr;
+  uint   s_feature_compat;
+  uint   s_feature_incompat;
+  uint   s_feature_ro_compat;
+  uchar  s_uuid[16];
+  char   s_volume_name[16];
+  char   s_last_mounted[64];
+  uint   s_algo_bitmap;
+} __attribute__((packed));
+
+struct ext2_group_desc {
+  uint   bg_block_bitmap;
+  uint   bg_inode_bitmap;
+  uint   bg_inode_table;
+  ushort bg_free_blocks_count;
+  ushort bg_free_inodes_count;
+  ushort bg_used_dirs_count;
+  ushort bg_pad;
+  uint   bg_reserved[3];
+} __attribute__((packed));
+
+struct ext2_inode {
+  ushort i_mode;
+  ushort i_uid;
+  uint   i_size;
+  uint   i_atime;
+  uint   i_ctime;
+  uint   i_mtime;
+  uint   i_dtime;
+  ushort i_gid;
+  ushort i_links_count;
+  uint   i_blocks;
+  uint   i_flags;
+  uint   i_osd1;
+  uint   i_block[EXT2_N_BLOCKS];
+  uint   i_generation;
+  uint   i_file_acl;
+  uint   i_dir_acl;
+  uint   i_faddr;
+  uchar  i_osd2[12];
+} __attribute__((packed));
+
+struct ext2_dir_entry {
+  uint   inode;
+  ushort rec_len;
+  uchar  name_len;
+  uchar  file_type;
+  char   name[];
+} __attribute__((packed));
+
+struct ext2_dirent_info {
+  uint   inum;
+  ushort rec_len;
+  uchar  name_len;
+  uchar  file_type;
+  char   name[EXT2_NAME_LEN + 1];
+};
+
+#endif

@@ -2,6 +2,10 @@ struct buf;
 struct context;
 struct file;
 struct inode;
+struct ext2_super_block;
+struct ext2_group_desc;
+struct ext2_inode;
+struct ext2_dirent_info;
 struct pipe;
 struct proc;
 struct spinlock;
@@ -31,6 +35,14 @@ void            consputc(int);
 
 // exec.c
 int             exec(char*, char**);
+
+// ext2.c
+int             ext2_read_super(uint, struct ext2_super_block*);
+int             ext2_read_group_desc(uint, uint, struct ext2_group_desc*);
+int             ext2_iget(uint, uint, struct ext2_inode*);
+uint            ext2_bmap_readonly(uint, struct ext2_inode*, uint);
+int             ext2_dir_next(uint, struct ext2_inode*, uint*, struct ext2_dirent_info*);
+int             ext2_lookup(uint, struct ext2_inode*, const char*, struct ext2_inode*, uint*);
 
 // file.c
 struct file*    filealloc(void);
