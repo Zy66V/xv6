@@ -21,4 +21,16 @@ struct ext2dirent {
   char  name[EXT2_NAME_MAX + 1];
 };
 
+struct ext2cacheinfo {
+  uint hits;
+  uint misses;
+  uint prefetches;
+  uint prefetch_hits;
+  uint delayed_writes;
+  uint writebacks;
+  uint syncs;
+  uint dirty_blocks;
+  uint dirty_inodes;
+};
+
 #endif

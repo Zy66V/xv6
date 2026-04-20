@@ -28,6 +28,9 @@ int uptime(void);
 int ext2stat(const char*, const char*, void*);
 int ext2readdir(const char*, const char*, void*, int);
 int ext2read(const char*, const char*, void*, int, int);
+int ext2write(const char*, const char*, const void*, int, int);
+int ext2sync(const char*);
+int ext2cacheinfo(void*);
 #ifdef LAB_NET
 int bind(uint16);
 int unbind(uint16);

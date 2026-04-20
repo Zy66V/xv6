@@ -111,6 +111,9 @@ extern uint64 sys_recv(void);
 extern uint64 sys_ext2stat(void);
 extern uint64 sys_ext2readdir(void);
 extern uint64 sys_ext2read(void);
+extern uint64 sys_ext2write(void);
+extern uint64 sys_ext2sync(void);
+extern uint64 sys_ext2cacheinfo(void);
 #ifdef LAB_PGTBL
 extern uint64 sys_pgpte(void);
 extern uint64 sys_kpgtbl(void);
@@ -146,6 +149,9 @@ static uint64 (*syscalls[])(void) = {
 [SYS_ext2stat] sys_ext2stat,
 [SYS_ext2readdir] sys_ext2readdir,
 [SYS_ext2read] sys_ext2read,
+[SYS_ext2write] sys_ext2write,
+[SYS_ext2sync] sys_ext2sync,
+[SYS_ext2cacheinfo] sys_ext2cacheinfo,
 #ifdef LAB_NET
 [SYS_bind]    sys_bind,
 [SYS_unbind]  sys_unbind,
@@ -187,6 +193,9 @@ static char *syscallnames[] = {
 [SYS_ext2stat] "ext2stat",
 [SYS_ext2readdir] "ext2readdir",
 [SYS_ext2read] "ext2read",
+[SYS_ext2write] "ext2write",
+[SYS_ext2sync] "ext2sync",
+[SYS_ext2cacheinfo] "ext2cacheinfo",
 [SYS_bind]    "bind",
 [SYS_unbind]  "unbind",
 [SYS_send]    "send",

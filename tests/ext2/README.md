@@ -16,6 +16,7 @@
 当前样本设计目标：
 
 - 魔数与超级块字段可被 `kernel/ext2.c` 识别
-- 根目录包含 `hello.txt` 和 `demo/`
+- 根目录包含 `hello.txt`、`demo/`、`rw.txt`、`seq.txt`
 - 目录遍历时可以观察 `.`、`..`、`lost+found`、`hello.txt`、`demo`
 - xv6 用户态可通过 `ls_ext2` 和 `cat_ext2` 对 `ext2.img` 做只读验证
+- xv6 用户态可通过 `write_ext2`、`sync_ext2`、`ext2bench` 做写入、flush 和统计验证

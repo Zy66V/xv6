@@ -12,5 +12,6 @@
 
 - `tests/ext2/`：ext2 只读原型阶段使用的样例镜像与 payload 目录
 - 根目录构建产物 `ext2.img`：会在 `make` 时自动生成并打包进 xv6 的 `fs.img`
+- `ext2bench` / `write_ext2` / `sync_ext2`：阶段 11 的功能与压力测试入口
 
 其余测试资产继续按阶段逐步补齐。

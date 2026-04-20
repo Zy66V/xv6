@@ -32,3 +32,6 @@
 #define SYS_ext2stat 35
 #define SYS_ext2readdir 36
 #define SYS_ext2read 37
+#define SYS_ext2write 38
+#define SYS_ext2sync 39
+#define SYS_ext2cacheinfo 40

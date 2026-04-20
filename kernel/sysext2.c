@@ -135,3 +135,70 @@ out:
   end_op();
   return ret;
 }
+
+uint64
+sys_ext2write(void)
+{
+  char image[MAXPATH], path[MAXPATH];
+  uint64 ubuf;
+  int off, n, ret = -1;
+  struct ext2_fs fs;
+  struct ext2_inode_ref *ip;
+
+  if(argstr(0, image, sizeof(image)) < 0 ||
+     argstr(1, path, sizeof(path)) < 0)
+    return -1;
+  argaddr(2, &ubuf);
+  argint(3, &off);
+  argint(4, &n);
+  if(off < 0 || n < 0)
+    return -1;
+
+  begin_op();
+  if(ext2_open_image(image, &fs) < 0)
+    goto out;
+  if((ip = ext2_namei(&fs, path)) == 0)
+    goto close;
+
+  ret = ext2_writei(ip, 1, ubuf, off, n);
+  ext2_iput(ip);
+
+close:
+  ext2_close_image(&fs);
+out:
+  end_op();
+  return ret;
+}
+
+uint64
+sys_ext2sync(void)
+{
+  char image[MAXPATH];
+  struct ext2_fs fs;
+  int ret = -1;
+
+  if(argstr(0, image, sizeof(image)) < 0)
+    return -1;
+
+  begin_op();
+  if(ext2_open_image(image, &fs) < 0)
+    goto out;
+  ret = ext2_sync(&fs);
+  ext2_close_image(&fs);
+out:
+  end_op();
+  return ret;
+}
+
+uint64
+sys_ext2cacheinfo(void)
+{
+  uint64 ustats;
+  struct ext2cacheinfo stats;
+
+  argaddr(0, &ustats);
+  ext2_cache_info(&stats);
+  if(copyout(myproc()->pagetable, ustats, (char *)&stats, sizeof(stats)) < 0)
+    return -1;
+  return 0;
+}

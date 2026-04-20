@@ -130,6 +130,9 @@ struct ext2_inode_ref {
   uint image_ino;
   int ref;
   int valid;
+  int dirty;
+  uint last_read_lbn;
+  int last_read_valid;
   struct sleeplock lock;
   struct ext2_fs *fs;
   struct ext2_dinode din;

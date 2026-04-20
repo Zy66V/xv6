@@ -183,6 +183,7 @@ UPROGS=\
 	$U/_cat\
 	$U/_echo\
 	$U/_cat_ext2\
+	$U/_ext2bench\
 	$U/_find\
 	$U/_forktest\
 	$U/_grep\
@@ -196,12 +197,14 @@ UPROGS=\
 	$U/_primes\
 	$U/_rm\
 	$U/_sh\
+	$U/_sync_ext2\
 	$U/_sleep\
 	$U/_stressfs\
 	$U/_trace\
 	$U/_usertests\
 	$U/_grind\
 	$U/_wc\
+	$U/_write_ext2\
 	$U/_xargs\
 	$U/_zombie\
 

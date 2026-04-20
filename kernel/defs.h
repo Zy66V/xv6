@@ -10,6 +10,7 @@ struct ext2_inode_ref;
 struct ext2_dirent_info;
 struct ext2stat;
 struct ext2dirent;
+struct ext2cacheinfo;
 struct pipe;
 struct proc;
 struct spinlock;
@@ -58,6 +59,9 @@ struct ext2_inode_ref* ext2_nameiparent(struct ext2_fs*, char*, char*);
 int             ext2_readi(struct ext2_inode_ref*, int, uint64, uint, uint);
 void            ext2_stati(struct ext2_inode_ref*, struct ext2stat*);
 int             ext2_readdir(struct ext2_inode_ref*, struct ext2dirent*, int);
+int             ext2_writei(struct ext2_inode_ref*, int, uint64, uint, uint);
+int             ext2_sync(struct ext2_fs*);
+void            ext2_cache_info(struct ext2cacheinfo*);
 
 // file.c
 struct file*    filealloc(void);
