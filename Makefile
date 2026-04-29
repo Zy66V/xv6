@@ -182,6 +182,14 @@ mkfs/mkfs: mkfs/mkfs.c $K/fs.h $K/param.h
 UPROGS=\
 	$U/_cat\
 	$U/_echo\
+	$U/_ext2error\
+	$U/_ext2check\
+	$U/_ext2doctor\
+	$U/_ext2repair\
+	$U/_ext2repairtree\
+	$U/_ext2orphfix\
+	$U/_ext2blkfix\
+	$U/_ext2detachbad\
 	$U/_cat_ext2\
 	$U/_ext2bench\
 	$U/_find\

@@ -15,6 +15,7 @@
 #include "sleeplock.h"
 #include "file.h"
 #include "fcntl.h"
+#include "ext2.h"
 
 // Fetch the nth word-sized system call argument as a file descriptor
 // and return both the descriptor and the corresponding struct file.
@@ -49,6 +50,144 @@ fdalloc(struct file *f)
     }
   }
   return -1;
+}
+
+static int
+ext2_user_mountpath(char *path, char *inner)
+{
+  int prefix_len;
+
+  prefix_len = strlen(EXT2_MOUNT_PREFIX);
+  if(strncmp(path, EXT2_MOUNT_PREFIX, prefix_len) != 0)
+    return -1;
+  if(path[prefix_len] != 0 && path[prefix_len] != '/')
+    return -1;
+  if(path[prefix_len] == 0){
+    inner[0] = '/';
+    inner[1] = 0;
+  } else {
+    safestrcpy(inner, path + prefix_len, MAXPATH);
+  }
+  return 0;
+}
+
+static void
+set_ext2_cwd(struct proc *p, char *path)
+{
+  int prefix_len;
+  int len;
+
+  safestrcpy(p->ext2_cwd, path, sizeof(p->ext2_cwd));
+  prefix_len = strlen(EXT2_MOUNT_PREFIX);
+  len = strlen(p->ext2_cwd);
+  while(len > prefix_len + 1 && p->ext2_cwd[len - 1] == '/'){
+    p->ext2_cwd[len - 1] = 0;
+    len--;
+  }
+  if(strncmp(p->ext2_cwd, "/ext2/", sizeof("/ext2/")) == 0)
+    safestrcpy(p->ext2_cwd, EXT2_MOUNT_PREFIX, sizeof(p->ext2_cwd));
+}
+
+static int
+resolve_proc_path(char *path, char *resolved)
+{
+  struct proc *p = myproc();
+  char combined[MAXPATH];
+  char elem[MAXPATH];
+  int cwdlen, pathlen, outlen;
+  char *src, *dst;
+
+  if(path[0] == '/' || p->ext2_cwd[0] == 0){
+    safestrcpy(resolved, path, MAXPATH);
+    return 0;
+  }
+
+  cwdlen = strlen(p->ext2_cwd);
+  pathlen = strlen(path);
+  if(cwdlen + 1 + pathlen + 1 > MAXPATH)
+    return -1;
+
+  safestrcpy(combined, p->ext2_cwd, sizeof(combined));
+  if(cwdlen == 0 || combined[cwdlen - 1] != '/'){
+    combined[cwdlen] = '/';
+    cwdlen++;
+  }
+  memmove(combined + cwdlen, path, pathlen + 1);
+
+  dst = resolved;
+  *dst++ = '/';
+  *dst = 0;
+  outlen = 1;
+  src = combined;
+  while(*src){
+    int elen = 0;
+
+    while(*src == '/')
+      src++;
+    if(*src == 0)
+      break;
+    while(*src != 0 && *src != '/'){
+      if(elen + 1 >= sizeof(elem))
+        return -1;
+      elem[elen++] = *src++;
+    }
+    elem[elen] = 0;
+
+    if(elen == 1 && elem[0] == '.')
+      continue;
+    if(elen == 2 && elem[0] == '.' && elem[1] == '.'){
+      if(outlen > 1){
+        dst--;
+        while(dst > resolved && dst[-1] != '/')
+          dst--;
+        outlen = dst - resolved;
+        *dst = 0;
+      }
+      continue;
+    }
+
+    if(outlen > 1){
+      if(outlen + 1 + elen + 1 > MAXPATH)
+        return -1;
+      *dst++ = '/';
+      outlen++;
+    } else if(outlen + elen + 1 > MAXPATH){
+      return -1;
+    }
+    memmove(dst, elem, elen);
+    dst += elen;
+    outlen += elen;
+    *dst = 0;
+  }
+
+  if(outlen == 0){
+    resolved[0] = '/';
+    resolved[1] = 0;
+  }
+  return 0;
+}
+
+static int
+resolve_exec_path(char *path, char *resolved)
+{
+  struct proc *p = myproc();
+  int has_slash = 0;
+
+  if(path[0] == '/'){
+    safestrcpy(resolved, path, MAXPATH);
+    return 0;
+  }
+  for(int i = 0; path[i]; i++){
+    if(path[i] == '/'){
+      has_slash = 1;
+      break;
+    }
+  }
+  if(p->ext2_cwd[0] != 0 && has_slash)
+    return resolve_proc_path(path, resolved);
+
+  safestrcpy(resolved, path, MAXPATH);
+  return 0;
 }
 
 uint64
@@ -123,11 +262,38 @@ sys_fstat(void)
 uint64
 sys_link(void)
 {
-  char name[DIRSIZ], new[MAXPATH], old[MAXPATH];
+  char name[DIRSIZ];
+  char oldraw[MAXPATH], newraw[MAXPATH], old[MAXPATH], new[MAXPATH];
   struct inode *dp, *ip;
+  struct ext2_fs efs;
+  int oldext2, newext2;
 
-  if(argstr(0, old, MAXPATH) < 0 || argstr(1, new, MAXPATH) < 0)
+  if(argstr(0, oldraw, MAXPATH) < 0 || argstr(1, newraw, MAXPATH) < 0)
     return -1;
+  if(resolve_proc_path(oldraw, old) < 0 || resolve_proc_path(newraw, new) < 0)
+    return -1;
+
+  oldext2 = ext2_is_path(old);
+  newext2 = ext2_is_path(new);
+  if(oldext2 || newext2){
+    if(!oldext2 || !newext2)
+      return -1;
+    begin_op();
+    if(ext2_open_image(EXT2_IMAGE_PATH, &efs) < 0){
+      end_op();
+      return -1;
+    }
+    if(ext2_link_path(&efs, old + strlen(EXT2_MOUNT_PREFIX),
+                      new + strlen(EXT2_MOUNT_PREFIX)) < 0){
+      ext2_close_image(&efs);
+      end_op();
+      return -1;
+    }
+    end_op();
+    ext2_sync(&efs);
+    ext2_close_image(&efs);
+    return 0;
+  }
 
   begin_op();
   if((ip = namei(old)) == 0){
@@ -190,11 +356,31 @@ sys_unlink(void)
 {
   struct inode *ip, *dp;
   struct dirent de;
-  char name[DIRSIZ], path[MAXPATH];
+  struct ext2_fs efs;
+  char name[DIRSIZ], raw[MAXPATH], path[MAXPATH];
   uint off;
 
-  if(argstr(0, path, MAXPATH) < 0)
+  if(argstr(0, raw, MAXPATH) < 0)
     return -1;
+  if(resolve_proc_path(raw, path) < 0)
+    return -1;
+
+  if(ext2_is_path(path)){
+    begin_op();
+    if(ext2_open_image(EXT2_IMAGE_PATH, &efs) < 0){
+      end_op();
+      return -1;
+    }
+    if(ext2_unlink_path(&efs, path + strlen(EXT2_MOUNT_PREFIX)) < 0){
+      ext2_close_image(&efs);
+      end_op();
+      return -1;
+    }
+    end_op();
+    ext2_sync(&efs);
+    ext2_close_image(&efs);
+    return 0;
+  }
 
   begin_op();
   if((dp = nameiparent(path, name)) == 0){
@@ -304,15 +490,31 @@ create(char *path, short type, short major, short minor)
 uint64
 sys_open(void)
 {
-  char path[MAXPATH];
+  char raw[MAXPATH], path[MAXPATH];
   int fd, omode;
   struct file *f;
   struct inode *ip;
   int n;
 
   argint(1, &omode);
-  if((n = argstr(0, path, MAXPATH)) < 0)
+  if((n = argstr(0, raw, MAXPATH)) < 0)
     return -1;
+  if(resolve_proc_path(raw, path) < 0)
+    return -1;
+
+  if(ext2_is_path(path)){
+    if((f = filealloc()) == 0 || (fd = fdalloc(f)) < 0){
+      if(f)
+        fileclose(f);
+      return -1;
+    }
+    if(ext2_fopen(path, omode, f) < 0){
+      myproc()->ofile[fd] = 0;
+      fileclose(f);
+      return -1;
+    }
+    return fd;
+  }
 
   begin_op();
 
@@ -373,11 +575,34 @@ sys_open(void)
 uint64
 sys_mkdir(void)
 {
-  char path[MAXPATH];
+  char raw[MAXPATH], path[MAXPATH];
   struct inode *ip;
+  struct ext2_fs efs;
+
+  if(argstr(0, raw, MAXPATH) < 0)
+    return -1;
+  if(resolve_proc_path(raw, path) < 0)
+    return -1;
+
+  if(ext2_is_path(path)){
+    begin_op();
+    if(ext2_open_image(EXT2_IMAGE_PATH, &efs) < 0){
+      end_op();
+      return -1;
+    }
+    if(ext2_mkdir_path(&efs, path + strlen(EXT2_MOUNT_PREFIX)) < 0){
+      ext2_close_image(&efs);
+      end_op();
+      return -1;
+    }
+    end_op();
+    ext2_sync(&efs);
+    ext2_close_image(&efs);
+    return 0;
+  }
 
   begin_op();
-  if(argstr(0, path, MAXPATH) < 0 || (ip = create(path, T_DIR, 0, 0)) == 0){
+  if((ip = create(path, T_DIR, 0, 0)) == 0){
     end_op();
     return -1;
   }
@@ -390,14 +615,19 @@ uint64
 sys_mknod(void)
 {
   struct inode *ip;
-  char path[MAXPATH];
+  char raw[MAXPATH], path[MAXPATH];
   int major, minor;
 
-  begin_op();
   argint(1, &major);
   argint(2, &minor);
-  if((argstr(0, path, MAXPATH)) < 0 ||
-     (ip = create(path, T_DEVICE, major, minor)) == 0){
+  if((argstr(0, raw, MAXPATH)) < 0 ||
+     resolve_proc_path(raw, path) < 0)
+    return -1;
+  if(ext2_is_path(path))
+    return -1;
+
+  begin_op();
+  if((ip = create(path, T_DEVICE, major, minor)) == 0){
     end_op();
     return -1;
   }
@@ -409,12 +639,53 @@ sys_mknod(void)
 uint64
 sys_chdir(void)
 {
-  char path[MAXPATH];
+  char raw[MAXPATH], path[MAXPATH], inner[MAXPATH];
   struct inode *ip;
+  struct ext2_fs efs;
+  struct ext2_inode_ref *eip;
   struct proc *p = myproc();
-  
+
+  if(argstr(0, raw, MAXPATH) < 0)
+    return -1;
+  if(resolve_proc_path(raw, path) < 0)
+    return -1;
+
+  if(ext2_is_path(path)){
+    if(ext2_user_mountpath(path, inner) < 0)
+      return -1;
+    begin_op();
+    if(ext2_open_image(EXT2_IMAGE_PATH, &efs) < 0){
+      end_op();
+      return -1;
+    }
+    if((eip = ext2_namei(&efs, inner)) == 0){
+      ext2_close_image(&efs);
+      end_op();
+      return -1;
+    }
+    if(ext2_ilock(eip) < 0){
+      ext2_iput(eip);
+      ext2_close_image(&efs);
+      end_op();
+      return -1;
+    }
+    if((eip->din.i_mode & EXT2_S_IFMT) != EXT2_S_IFDIR){
+      ext2_iunlock(eip);
+      ext2_iput(eip);
+      ext2_close_image(&efs);
+      end_op();
+      return -1;
+    }
+    ext2_iunlock(eip);
+    ext2_iput(eip);
+    ext2_close_image(&efs);
+    end_op();
+    set_ext2_cwd(p, path);
+    return 0;
+  }
+
   begin_op();
-  if(argstr(0, path, MAXPATH) < 0 || (ip = namei(path)) == 0){
+  if((ip = namei(path)) == 0){
     end_op();
     return -1;
   }
@@ -428,18 +699,22 @@ sys_chdir(void)
   iput(p->cwd);
   end_op();
   p->cwd = ip;
+  p->ext2_cwd[0] = 0;
   return 0;
 }
 
 uint64
 sys_exec(void)
 {
-  char path[MAXPATH], *argv[MAXARG];
+  char raw[MAXPATH], path[MAXPATH], *argv[MAXARG];
   int i;
   uint64 uargv, uarg;
 
   argaddr(1, &uargv);
-  if(argstr(0, path, MAXPATH) < 0) {
+  if(argstr(0, raw, MAXPATH) < 0) {
+    return -1;
+  }
+  if(resolve_exec_path(raw, path) < 0) {
     return -1;
   }
   memset(argv, 0, sizeof(argv));

@@ -114,6 +114,18 @@ extern uint64 sys_ext2read(void);
 extern uint64 sys_ext2write(void);
 extern uint64 sys_ext2sync(void);
 extern uint64 sys_ext2cacheinfo(void);
+extern uint64 sys_ext2readdirat(void);
+extern uint64 sys_ext2sbinfo(void);
+extern uint64 sys_ext2scanmeta(void);
+extern uint64 sys_ext2scanblocks(void);
+extern uint64 sys_ext2allocinodes(void);
+extern uint64 sys_ext2istat(void);
+extern uint64 sys_ext2repairmeta(void);
+extern uint64 sys_ext2seterror(void);
+extern uint64 sys_ext2repairtree(void);
+extern uint64 sys_ext2repairorphans(void);
+extern uint64 sys_ext2repairblocks(void);
+extern uint64 sys_ext2detach(void);
 #ifdef LAB_PGTBL
 extern uint64 sys_pgpte(void);
 extern uint64 sys_kpgtbl(void);
@@ -152,6 +164,18 @@ static uint64 (*syscalls[])(void) = {
 [SYS_ext2write] sys_ext2write,
 [SYS_ext2sync] sys_ext2sync,
 [SYS_ext2cacheinfo] sys_ext2cacheinfo,
+[SYS_ext2readdirat] sys_ext2readdirat,
+[SYS_ext2sbinfo] sys_ext2sbinfo,
+[SYS_ext2scanmeta] sys_ext2scanmeta,
+[SYS_ext2scanblocks] sys_ext2scanblocks,
+[SYS_ext2allocinodes] sys_ext2allocinodes,
+[SYS_ext2istat] sys_ext2istat,
+[SYS_ext2repairmeta] sys_ext2repairmeta,
+[SYS_ext2seterror] sys_ext2seterror,
+[SYS_ext2repairtree] sys_ext2repairtree,
+[SYS_ext2repairorphans] sys_ext2repairorphans,
+[SYS_ext2repairblocks] sys_ext2repairblocks,
+[SYS_ext2detach] sys_ext2detach,
 #ifdef LAB_NET
 [SYS_bind]    sys_bind,
 [SYS_unbind]  sys_unbind,
@@ -196,6 +220,18 @@ static char *syscallnames[] = {
 [SYS_ext2write] "ext2write",
 [SYS_ext2sync] "ext2sync",
 [SYS_ext2cacheinfo] "ext2cacheinfo",
+[SYS_ext2readdirat] "ext2readdirat",
+[SYS_ext2sbinfo] "ext2sbinfo",
+[SYS_ext2scanmeta] "ext2scanmeta",
+[SYS_ext2scanblocks] "ext2scanblocks",
+[SYS_ext2allocinodes] "ext2allocinodes",
+[SYS_ext2istat] "ext2istat",
+[SYS_ext2repairmeta] "ext2repairmeta",
+[SYS_ext2seterror] "ext2seterror",
+[SYS_ext2repairtree] "ext2repairtree",
+[SYS_ext2repairorphans] "ext2repairorphans",
+[SYS_ext2repairblocks] "ext2repairblocks",
+[SYS_ext2detach] "ext2detach",
 [SYS_bind]    "bind",
 [SYS_unbind]  "unbind",
 [SYS_send]    "send",

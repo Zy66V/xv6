@@ -29,8 +29,17 @@ if [[ ! -f "$PAYLOAD_DIR/hello.txt" || ! -f "$PAYLOAD_DIR/demo/note.txt" ]]; the
 fi
 
 rm -f "$IMAGE_PATH"
-dd if=/dev/zero of="$IMAGE_PATH" bs=1K count=256 status=none
-mke2fs -q -F -t ext2 -b 1024 -I 128 -N 32 "$IMAGE_PATH"
+BLOCK_SIZE="${EXT2_BLOCK_SIZE:-1024}"
+IMAGE_KIB="${EXT2_IMAGE_KIB:-512}"
+case "$BLOCK_SIZE" in
+  1024|2048|4096) ;;
+  *)
+    echo "unsupported EXT2_BLOCK_SIZE=$BLOCK_SIZE, expected 1024, 2048, or 4096" >&2
+    exit 1
+    ;;
+esac
+dd if=/dev/zero of="$IMAGE_PATH" bs=1K count="$IMAGE_KIB" status=none
+mke2fs -q -F -t ext2 -b "$BLOCK_SIZE" -I 128 -N 64 "$IMAGE_PATH"
 
 debugfs -w -R "write $PAYLOAD_DIR/hello.txt /hello.txt" "$IMAGE_PATH" >/dev/null 2>&1
 debugfs -w -R "mkdir /demo" "$IMAGE_PATH" >/dev/null 2>&1

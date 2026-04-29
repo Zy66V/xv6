@@ -35,3 +35,15 @@
 #define SYS_ext2write 38
 #define SYS_ext2sync 39
 #define SYS_ext2cacheinfo 40
+#define SYS_ext2readdirat 41
+#define SYS_ext2sbinfo 42
+#define SYS_ext2scanmeta 43
+#define SYS_ext2scanblocks 44
+#define SYS_ext2allocinodes 45
+#define SYS_ext2istat 46
+#define SYS_ext2repairmeta 47
+#define SYS_ext2seterror 48
+#define SYS_ext2repairtree 49
+#define SYS_ext2repairorphans 50
+#define SYS_ext2repairblocks 51
+#define SYS_ext2detach 52

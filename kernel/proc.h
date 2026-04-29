@@ -106,6 +106,7 @@ struct proc {
   struct context context;      // swtch() here to run process
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
+  char ext2_cwd[MAXPATH];      // Empty when cwd is on the native xv6 fs
   char name[16];               // Process name (debugging)
   int tracemask;               // 需要打印的 syscall 位图，供 trace 使用
   int alarm_interval;          // 定时器周期，单位为 timer tick

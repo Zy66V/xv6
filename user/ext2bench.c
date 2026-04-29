@@ -3,6 +3,7 @@
 #include "user/user.h"
 
 static char buf[256];
+static char wbuf[4096];
 
 static void
 print_stats(struct ext2cacheinfo *st)
@@ -99,23 +100,27 @@ randread(char *image, char *path, int count)
 }
 
 static void
-seqwrite(char *image, char *path, int loops)
+seqwrite(char *image, char *path, int loops, int chunksz)
 {
   struct ext2cacheinfo before, after;
-  char wbuf[64];
   int total = 0, n;
+
+  if(chunksz <= 0 || chunksz > sizeof(wbuf)){
+    fprintf(2, "ext2bench: invalid chunk size %d\n", chunksz);
+    exit(1);
+  }
 
   ext2cacheinfo(&before);
   for(int i = 0; i < loops; i++){
-    memset(wbuf, 0, sizeof(wbuf));
+    memset(wbuf, 0, chunksz);
     wbuf[0] = 'S';
     wbuf[1] = '1';
-    wbuf[2] = '1';
+    wbuf[2] = '2';
     wbuf[3] = '-';
     wbuf[4] = '0' + (i / 10) % 10;
     wbuf[5] = '0' + (i % 10);
     wbuf[6] = '\n';
-    n = ext2write(image, path, wbuf, i * sizeof(wbuf), sizeof(wbuf));
+    n = ext2write(image, path, wbuf, i * chunksz, chunksz);
     if(n < 0){
       fprintf(2, "ext2bench: seqwrite failed at chunk=%d\n", i);
       exit(1);
@@ -123,7 +128,7 @@ seqwrite(char *image, char *path, int loops)
     total += n;
   }
   ext2cacheinfo(&after);
-  printf("seqwrite bytes=%d chunks=%d\n", total, loops);
+  printf("seqwrite bytes=%d chunks=%d chunksz=%d\n", total, loops, chunksz);
   print_delta(&before, &after);
 }
 
@@ -134,10 +139,11 @@ main(int argc, char *argv[])
   char *path = "/seq.txt";
   int arg = 1;
   int loops;
+  int chunksz = 64;
   struct ext2cacheinfo st;
 
   if(argc < 2){
-    fprintf(2, "usage: ext2bench mode [image] [path] [count]\n");
+    fprintf(2, "usage: ext2bench mode [image] [path] [count] [chunk]\n");
     exit(1);
   }
 
@@ -165,7 +171,8 @@ main(int argc, char *argv[])
     randread(image, path, loops);
   } else if(strcmp(argv[1], "seqwrite") == 0){
     loops = argc > arg + 2 ? atoi(argv[arg + 2]) : 8;
-    seqwrite(image, argc > arg + 1 ? path : "/rw.txt", loops);
+    chunksz = argc > arg + 3 ? atoi(argv[arg + 3]) : 64;
+    seqwrite(image, argc > arg + 1 ? path : "/rw.txt", loops, chunksz);
   } else {
     fprintf(2, "ext2bench: unknown mode %s\n", argv[1]);
     exit(1);

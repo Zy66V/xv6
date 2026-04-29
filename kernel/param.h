@@ -19,7 +19,7 @@
 #ifdef LAB_LOCK
 #define FSSIZE       10000  // size of file system in blocks
 #else
-#define FSSIZE       2000   // size of file system in blocks
+#define FSSIZE       4000   // size of file system in blocks
 #endif
 #endif
 #define MAXPATH      128   // maximum file path name
@@ -29,5 +29,4 @@
 #else
 #define USERSTACK    1     // user stack pages
 #endif
-
 

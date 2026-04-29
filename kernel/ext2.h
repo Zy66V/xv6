@@ -8,7 +8,11 @@
 
 #define EXT2_SUPER_MAGIC           0xEF53
 #define EXT2_SUPERBLOCK_OFFSET     1024
+#define EXT2_MIN_BLOCK_SIZE        1024
+#define EXT2_MAX_BLOCK_SIZE        4096
 #define EXT2_ROOT_INO              2
+#define EXT2_MOUNT_PREFIX          "/ext2"
+#define EXT2_IMAGE_PATH            "/ext2.img"
 
 #define EXT2_NDIR_BLOCKS           12
 #define EXT2_IND_BLOCK             EXT2_NDIR_BLOCKS
@@ -21,13 +25,21 @@
 #define EXT2_S_IFMT                0xF000
 #define EXT2_S_IFREG               0x8000
 #define EXT2_S_IFDIR               0x4000
+#define EXT2_S_IFLNK               0xA000
+#define EXT2_DEFAULT_FILE_MODE     (EXT2_S_IFREG | 0644)
+#define EXT2_DEFAULT_DIR_MODE      (EXT2_S_IFDIR | 0755)
 
 #define EXT2_FT_UNKNOWN            0
 #define EXT2_FT_REG_FILE           1
 #define EXT2_FT_DIR                2
+#define EXT2_FT_SYMLINK            7
+
+#define EXT2_VALID_FS              1
+#define EXT2_ERROR_FS              2
 
 #define EXT2_S_ISDIR(mode)         (((mode) & EXT2_S_IFMT) == EXT2_S_IFDIR)
 #define EXT2_S_ISREG(mode)         (((mode) & EXT2_S_IFMT) == EXT2_S_IFREG)
+#define EXT2_S_ISLNK(mode)         (((mode) & EXT2_S_IFMT) == EXT2_S_IFLNK)
 
 struct ext2_super_block {
   uint   s_inodes_count;
@@ -122,6 +134,8 @@ struct ext2_fs {
   uint inode_size;
   uint group_desc_start;
   uint groups_count;
+  int opened_unclean;
+  int session_dirty;
   struct ext2_super_block sb;
 };
 
@@ -136,6 +150,11 @@ struct ext2_inode_ref {
   struct sleeplock lock;
   struct ext2_fs *fs;
   struct ext2_dinode din;
+};
+
+struct ext2_file {
+  struct ext2_fs fs;
+  struct ext2_inode_ref *ip;
 };
 
 #endif

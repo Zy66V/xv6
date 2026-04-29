@@ -133,10 +133,10 @@
 
 1. 在 `ext2sync()` 前，dirty 数据仅存在内存中
    处理方式：要求演示和测试中显式执行 `sync_ext2`
-2. 当前只支持已有块范围内写入
-   处理方式：样例镜像中预先放入 `rw.txt` 等可写测试文件
-3. 还未实现 block bitmap / inode bitmap 更新
-   处理方式：阶段 11 不引入新的 block/inode 分配
+2. 当前已支持 block / inode 分配与回收
+   处理方式：通过 `sync_ext2` 或文件关闭路径分批刷回 dirty data blocks 与 dirty inodes
+3. 已增加 superblock clean / unclean 状态标记
+   处理方式：写入开始前清除 clean 标志，成功 sync 后重新标记 clean
 4. 还没有崩溃恢复日志
    处理方式：明确将当前实现定位为“毕业设计展示版的 ext2 过渡方案”，不是完整 journaled ext2
 
@@ -151,6 +151,7 @@
 - 延迟写
 - 显式同步
 - 统计观测
+- clean / unclean 状态标记
 
 后续若需要继续演进，有两条方向：
 

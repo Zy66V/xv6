@@ -128,6 +128,7 @@ found:
   p->alarm_active = 0;
   p->alarm_handler = 0;
   memset(&p->alarm_tf, 0, sizeof(p->alarm_tf));
+  p->ext2_cwd[0] = 0;
   KDBG(DBG_PROC, "allocproc: pid=%d slot=%d allocated\n", p->pid, (int)(p - proc));
 
   // Allocate a trapframe page.
@@ -194,6 +195,7 @@ freeproc(struct proc *p)
   p->alarm_active = 0;
   p->alarm_handler = 0;
   memset(&p->alarm_tf, 0, sizeof(p->alarm_tf));
+  p->ext2_cwd[0] = 0;
   p->state = UNUSED;
 }
 
@@ -290,6 +292,7 @@ userinit(void)
 
   safestrcpy(p->name, "initcode", sizeof(p->name));
   p->cwd = namei("/");
+  p->ext2_cwd[0] = 0;
 
   p->state = RUNNABLE;
   KDBG(DBG_PROC, "userinit: pid=%d name=%s ready at epc=0x%lx\n",
@@ -360,6 +363,7 @@ fork(void)
     if(p->ofile[i])
       np->ofile[i] = filedup(p->ofile[i]);
   np->cwd = idup(p->cwd);
+  safestrcpy(np->ext2_cwd, p->ext2_cwd, sizeof(np->ext2_cwd));
 
   safestrcpy(np->name, p->name, sizeof(p->name));
 
